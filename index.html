@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game of Life</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            background: #0a0a0f;
+            color: #e0e0e0;
+            font-family: system-ui, -apple-system, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem;
+            gap: 1.5rem;
+        }
+
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 300;
+            letter-spacing: 0.1em;
+            color: #7dd3fc;
+        }
+
+        .controls {
+            display: flex;
+            gap: 1rem;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+        }
+
+        button {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #e0e0e0;
+            padding: 0.6rem 1.2rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #334155;
+            border-color: #7dd3fc;
+        }
+
+        button.active {
+            background: #0c4a6e;
+            border-color: #7dd3fc;
+        }
+
+        .speed-control {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .speed-control label {
+            font-size: 0.85rem;
+            color: #94a3b8;
+        }
+
+        input[type="range"] {
+            width: 120px;
+            accent-color: #7dd3fc;
+        }
+
+        .speed-value {
+            font-size: 0.85rem;
+            color: #7dd3fc;
+            min-width: 50px;
+        }
+
+        canvas {
+            border: 1px solid #334155;
+            border-radius: 4px;
+            cursor: crosshair;
+            background: #0f172a;
+        }
+
+        .info {
+            font-size: 0.8rem;
+            color: #64748b;
+            text-align: center;
+            max-width: 500px;
+        }
+
+        .generation {
+            font-size: 0.9rem;
+            color: #94a3b8;
+        }
+
+        .generation span {
+            color: #7dd3fc;
+            font-weight: 500;
+        }
+    </style>
+</head>
+<body>
+    <h1>GAME OF LIFE</h1>
+    
+    <p class="generation">Generation: <span id="gen-count">0</span></p>
+    
+    <div class="controls">
+        <button id="start-btn">Start</button>
+        <button id="step-btn">Step</button>
+        <button id="clear-btn">Clear</button>
+        <button id="random-btn">Random</button>
+        <div class="speed-control">
+            <label>Speed:</label>
+            <input type="range" id="speed" min="1" max="30" value="10">
+            <span class="speed-value" id="speed-value">10 fps</span>
+        </div>
+    </div>
+    
+    <canvas id="canvas"></canvas>
+    
+    <p class="info">Click or drag on the grid to toggle cells. Use the controls to run the simulation.</p>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const startBtn = document.getElementById('start-btn');
+        const stepBtn = document.getElementById('step-btn');
+        const clearBtn = document.getElementById('clear-btn');
+        const randomBtn = document.getElementById('random-btn');
+        const speedSlider = document.getElementById('speed');
+        const speedValue = document.getElementById('speed-value');
+        const genCount = document.getElementById('gen-count');
+
+        const cellSize = 12;
+        const cols = 50;
+        const rows = 40;
+        
+        canvas.width = cols * cellSize;
+        canvas.height = rows * cellSize;
+
+        let grid = createGrid();
+        let running = false;
+        let generation = 0;
+        let lastTime = 0;
+        let fps = 10;
+
+        function createGrid() {
+            return Array(rows).fill(null).map(() => Array(cols).fill(0));
+        }
+
+        function randomize() {
+            const centerX = Math.floor(cols / 2);
+            const centerY = Math.floor(rows / 2);
+            const radius = 8;
+            
+            grid = createGrid();
+            
+            for (let y = centerY - radius; y <= centerY + radius; y++) {
+                for (let x = centerX - radius; x <= centerX + radius; x++) {
+                    if (y >= 0 && y < rows && x >= 0 && x < cols) {
+                        grid[y][x] = Math.random() > 0.6 ? 1 : 0;
+                    }
+                }
+            }
+            generation = 0;
+            genCount.textContent = generation;
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 0.5;
+            
+            for (let x = 0; x <= cols; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * cellSize, 0);
+                ctx.lineTo(x * cellSize, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= rows; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * cellSize);
+                ctx.lineTo(canvas.width, y * cellSize);
+                ctx.stroke();
+            }
+            
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    if (grid[y][x]) {
+                        ctx.fillStyle = '#7dd3fc';
+                        ctx.fillRect(
+                            x * cellSize + 1,
+                            y * cellSize + 1,
+                            cellSize - 2,
+                            cellSize - 2
+                        );
+                    }
+                }
+            }
+        }
+
+        function countNeighbors(y, x) {
+            let count = 0;
+            for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                    if (dy === 0 && dx === 0) continue;
+                    const ny = (y + dy + rows) % rows;
+                    const nx = (x + dx + cols) % cols;
+                    count += grid[ny][nx];
+                }
+            }
+            return count;
+        }
+
+        function step() {
+            const newGrid = createGrid();
+            
+            for (let y = 0; y < rows; y++) {
+                for (let x = 0; x < cols; x++) {
+                    const neighbors = countNeighbors(y, x);
+                    if (grid[y][x]) {
+                        newGrid[y][x] = (neighbors === 2 || neighbors === 3) ? 1 : 0;
+                    } else {
+                        newGrid[y][x] = neighbors === 3 ? 1 : 0;
+                    }
+                }
+            }
+            
+            grid = newGrid;
+            generation++;
+            genCount.textContent = generation;
+        }
+
+        function gameLoop(timestamp) {
+            if (!running) return;
+            
+            const elapsed = timestamp - lastTime;
+            const interval = 1000 / fps;
+            
+            if (elapsed >= interval) {
+                step();
+                draw();
+                lastTime = timestamp - (elapsed % interval);
+            }
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        function toggleRunning() {
+            running = !running;
+            startBtn.textContent = running ? 'Pause' : 'Start';
+            startBtn.classList.toggle('active', running);
+            if (running) {
+                lastTime = performance.now();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        // Event listeners
+        startBtn.addEventListener('click', toggleRunning);
+        
+        stepBtn.addEventListener('click', () => {
+            if (!running) {
+                step();
+                draw();
+            }
+        });
+        
+        clearBtn.addEventListener('click', () => {
+            grid = createGrid();
+            generation = 0;
+            genCount.textContent = generation;
+            draw();
+        });
+        
+        randomBtn.addEventListener('click', () => {
+            randomize();
+            draw();
+        });
+        
+        speedSlider.addEventListener('input', (e) => {
+            fps = parseInt(e.target.value);
+            speedValue.textContent = `${fps} fps`;
+        });
+
+        let isDrawing = false;
+        let lastCell = null;
+
+        function getCellFromEvent(e) {
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / cellSize);
+            const y = Math.floor((e.clientY - rect.top) / cellSize);
+            return { x, y };
+        }
+
+        function toggleCell(x, y) {
+            if (x >= 0 && x < cols && y >= 0 && y < rows) {
+                grid[y][x] = grid[y][x] ? 0 : 1;
+                draw();
+            }
+        }
+
+        canvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            const { x, y } = getCellFromEvent(e);
+            toggleCell(x, y);
+            lastCell = `${x},${y}`;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+            const { x, y } = getCellFromEvent(e);
+            const cellKey = `${x},${y}`;
+            if (cellKey !== lastCell) {
+                toggleCell(x, y);
+                lastCell = cellKey;
+            }
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isDrawing = false;
+            lastCell = null;
+        });
+
+        canvas.addEventListener('mouseleave', () => {
+            isDrawing = false;
+            lastCell = null;
+        });
+
+        // Initialize
+        randomize();
+        draw();
+    </script>
+</body>
+</html>
